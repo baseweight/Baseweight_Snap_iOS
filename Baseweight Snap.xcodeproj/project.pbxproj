@@ -46,7 +46,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		B16FC8E92DD63DC600EEFB5B /* Snap.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Snap.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B16FC8E92DD63DC600EEFB5B /* Baseweight Snap.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Baseweight Snap.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B16FC8F92DD63DC700EEFB5B /* SnapTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SnapTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B16FC9032DD63DC700EEFB5B /* SnapUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SnapUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B178691C2DDCCE8C000730AF /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
@@ -116,7 +116,7 @@
 		B16FC8EA2DD63DC600EEFB5B /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				B16FC8E92DD63DC600EEFB5B /* Snap.app */,
+				B16FC8E92DD63DC600EEFB5B /* Baseweight Snap.app */,
 				B16FC8F92DD63DC700EEFB5B /* SnapTests.xctest */,
 				B16FC9032DD63DC700EEFB5B /* SnapUITests.xctest */,
 			);
@@ -137,9 +137,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		B16FC8E82DD63DC600EEFB5B /* Snap */ = {
+		B16FC8E82DD63DC600EEFB5B /* Baseweight Snap */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = B16FC90D2DD63DC700EEFB5B /* Build configuration list for PBXNativeTarget "Snap" */;
+			buildConfigurationList = B16FC90D2DD63DC700EEFB5B /* Build configuration list for PBXNativeTarget "Baseweight Snap" */;
 			buildPhases = (
 				B16FC8E52DD63DC600EEFB5B /* Sources */,
 				B16FC8E62DD63DC600EEFB5B /* Frameworks */,
@@ -153,11 +153,11 @@
 			fileSystemSynchronizedGroups = (
 				B16FC8EB2DD63DC600EEFB5B /* Snap */,
 			);
-			name = Snap;
+			name = "Baseweight Snap";
 			packageProductDependencies = (
 			);
 			productName = Snap;
-			productReference = B16FC8E92DD63DC600EEFB5B /* Snap.app */;
+			productReference = B16FC8E92DD63DC600EEFB5B /* Baseweight Snap.app */;
 			productType = "com.apple.product-type.application";
 		};
 		B16FC8F82DD63DC700EEFB5B /* SnapTests */ = {
@@ -229,7 +229,7 @@
 					};
 				};
 			};
-			buildConfigurationList = B16FC8E42DD63DC600EEFB5B /* Build configuration list for PBXProject "Snap" */;
+			buildConfigurationList = B16FC8E42DD63DC600EEFB5B /* Build configuration list for PBXProject "Baseweight Snap" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -245,7 +245,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				B16FC8E82DD63DC600EEFB5B /* Snap */,
+				B16FC8E82DD63DC600EEFB5B /* Baseweight Snap */,
 				B16FC8F82DD63DC700EEFB5B /* SnapTests */,
 				B16FC9022DD63DC700EEFB5B /* SnapUITests */,
 			);
@@ -303,12 +303,12 @@
 /* Begin PBXTargetDependency section */
 		B16FC8FB2DD63DC700EEFB5B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = B16FC8E82DD63DC600EEFB5B /* Snap */;
+			target = B16FC8E82DD63DC600EEFB5B /* Baseweight Snap */;
 			targetProxy = B16FC8FA2DD63DC700EEFB5B /* PBXContainerItemProxy */;
 		};
 		B16FC9052DD63DC700EEFB5B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = B16FC8E82DD63DC600EEFB5B /* Snap */;
+			target = B16FC8E82DD63DC600EEFB5B /* Baseweight Snap */;
 			targetProxy = B16FC9042DD63DC700EEFB5B /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -580,7 +580,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		B16FC8E42DD63DC600EEFB5B /* Build configuration list for PBXProject "Snap" */ = {
+		B16FC8E42DD63DC600EEFB5B /* Build configuration list for PBXProject "Baseweight Snap" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				B16FC90B2DD63DC700EEFB5B /* Debug */,
@@ -589,7 +589,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		B16FC90D2DD63DC700EEFB5B /* Build configuration list for PBXNativeTarget "Snap" */ = {
+		B16FC90D2DD63DC700EEFB5B /* Build configuration list for PBXNativeTarget "Baseweight Snap" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				B16FC90E2DD63DC700EEFB5B /* Debug */,
