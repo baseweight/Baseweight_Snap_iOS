@@ -47,16 +47,16 @@ public:
     // Text generation
     // Callback type for streaming tokens
     using TokenCallback = std::function<void(const std::string& token)>;
-    
+
     // Modified generateResponse to support streaming
     bool generateResponse(const char* prompt, int max_tokens, TokenCallback callback);
-    
+
     // Original generateResponse kept for backward compatibility
     std::string generateResponse(const char* prompt, int max_tokens);
     bool evalMessage(const char* prompt, bool add_bos = false);
 
     // Getters
-    mtmd_context* getVisionContext() const { return ctx_vision; }
+    mtmd_context* getVisionContext() const { return ctx_vision.get(); }
     llama_context* getLanguageContext() const { return lctx; }
     llama_model* getModel() const { return model; }
     const llama_vocab* getVocab() const { return vocab; }
@@ -74,7 +74,7 @@ private:
     ~ModelManager();
 
     // Vision context
-    mtmd_context* ctx_vision = nullptr;
+    mtmd::context_ptr ctx_vision;
     
     // Language model
     llama_model* model = nullptr;
