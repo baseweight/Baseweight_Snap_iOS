@@ -65,7 +65,7 @@ struct HuggingFaceLFS: Codable {
     }
 }
 
-enum VLMArchitecture {
+enum VLMArchitecture: Codable {
     case unified
     case separated
     case unknown
@@ -250,7 +250,111 @@ class HuggingFaceAPI {
     }
     
     private func filterGGUFFiles(_ files: [HuggingFaceFile]) -> [HuggingFaceFile] {
-        return files.filter { $0.rfilename.lowercased().hasSuffix(".gguf") }
+        let ggufFiles = files.filter { $0.rfilename.lowercased().hasSuffix(".gguf") }
+        return selectBestQuantizedFiles(ggufFiles)
+    }
+
+    // Extract quantization type from filename (e.g., "Q8_0", "f16", "Q4_K_M")
+    private func extractQuantization(from filename: String) -> String? {
+        // Remove .gguf extension
+        let nameWithoutExt = filename.replacingOccurrences(of: ".gguf", with: "", options: .caseInsensitive)
+
+        // Common quantization patterns at the end of filename
+        // Examples: Q8_0, Q4_K_M, f16, f32, Q5_K_S, etc.
+        let quantPatterns = [
+            "Q8_0", "Q6_K", "Q5_K_M", "Q5_K_S", "Q5_1", "Q5_0",
+            "Q4_K_M", "Q4_K_S", "Q4_1", "Q4_0",
+            "Q3_K_M", "Q3_K_S", "Q3_K_L",
+            "Q2_K", "Q2_K_S",
+            "f16", "f32"
+        ]
+
+        // Check if filename ends with any of these patterns
+        for pattern in quantPatterns {
+            if nameWithoutExt.hasSuffix("-" + pattern) || nameWithoutExt.hasSuffix("_" + pattern) {
+                return pattern
+            }
+        }
+
+        return nil
+    }
+
+    // Rank quantization quality (higher is better)
+    // Preference: Q8_0 > f16 > lower quantizations
+    private func quantizationRank(_ quant: String?) -> Int {
+        guard let quant = quant else { return -1 }
+
+        // Higher numbers = better quality
+        // Q8_0 is preferred over f16 (as requested)
+        switch quant {
+        case "Q8_0": return 100  // Most preferred
+        case "f16": return 90    // Second preference
+        case "f32": return 85    // f32 is larger than f16, less efficient
+        case "Q6_K": return 70
+        case "Q5_K_M": return 65
+        case "Q5_K_S": return 63
+        case "Q5_1": return 62
+        case "Q5_0": return 60
+        case "Q4_K_M": return 55
+        case "Q4_K_S": return 53
+        case "Q4_1": return 52
+        case "Q4_0": return 50
+        case "Q3_K_L": return 43
+        case "Q3_K_M": return 42
+        case "Q3_K_S": return 40
+        case "Q2_K": return 30
+        case "Q2_K_S": return 28
+        default: return 0
+        }
+    }
+
+    // Select the best quantized file for each type (mmproj and main model)
+    private func selectBestQuantizedFiles(_ files: [HuggingFaceFile]) -> [HuggingFaceFile] {
+        // Separate mmproj files from main model files
+        var mmprojFiles: [HuggingFaceFile] = []
+        var mainModelFiles: [HuggingFaceFile] = []
+
+        for file in files {
+            if file.rfilename.lowercased().contains("mmproj") {
+                mmprojFiles.append(file)
+            } else {
+                mainModelFiles.append(file)
+            }
+        }
+
+        var selectedFiles: [HuggingFaceFile] = []
+
+        // Select best mmproj file if any exist
+        if !mmprojFiles.isEmpty {
+            let bestMmproj = mmprojFiles.max { file1, file2 in
+                let rank1 = quantizationRank(extractQuantization(from: file1.rfilename))
+                let rank2 = quantizationRank(extractQuantization(from: file2.rfilename))
+                return rank1 < rank2  // max will select the one with higher rank
+            }
+            if let best = bestMmproj {
+                selectedFiles.append(best)
+            }
+        }
+
+        // Select best main model file if any exist
+        if !mainModelFiles.isEmpty {
+            let bestMainModel = mainModelFiles.max { file1, file2 in
+                let rank1 = quantizationRank(extractQuantization(from: file1.rfilename))
+                let rank2 = quantizationRank(extractQuantization(from: file2.rfilename))
+                return rank1 < rank2  // max will select the one with higher rank
+            }
+            if let best = bestMainModel {
+                selectedFiles.append(best)
+            }
+        }
+
+        print("Selected \(selectedFiles.count) best quantized files from \(files.count) total GGUF files:")
+        for file in selectedFiles {
+            let quant = extractQuantization(from: file.rfilename) ?? "unknown"
+            print("  - \(file.rfilename) (quantization: \(quant))")
+        }
+
+        return selectedFiles
     }
     
     private func detectVLMArchitecture(files: [HuggingFaceFile]) -> VLMArchitecture {

@@ -77,4 +77,10 @@ void free_response(char* response) {
     }
 }
 
+void unload_models(void* manager) {
+    if (manager) {
+        static_cast<ModelManager*>(manager)->cleanup();
+    }
+}
+
 } // extern "C" 

@@ -21,6 +21,7 @@ bool process_image(void* manager, const char* image_path);
 char* generate_response(void* manager, const char* prompt, int max_tokens);
 void free_response(char* response);
 bool generate_response_stream(void* manager, const char* prompt, int max_tokens, TokenCallback callback, void* user_data);
+void unload_models(void* manager);
 
 #ifdef __cplusplus
 }

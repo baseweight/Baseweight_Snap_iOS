@@ -815,7 +815,12 @@ struct ModelManagerView: View {
 
 struct DefaultModelRowView: View {
     @StateObject private var modelManager = ModelManager.shared
-    
+    private let modelName = "SmolVLM2-256M-Video-Instruct"
+
+    private var isThisModelLoaded: Bool {
+        modelManager.loadedModelId == modelName
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -826,9 +831,9 @@ struct DefaultModelRowView: View {
                         .font(.caption)
                         .foregroundColor(.gray)
                 }
-                
+
                 Spacer()
-                
+
                 VStack(alignment: .trailing) {
                     Text("Separated")
                         .font(.caption)
@@ -842,29 +847,40 @@ struct DefaultModelRowView: View {
                         .foregroundColor(.gray)
                 }
             }
-            
-            if modelManager.isModelPairDownloaded(modelName: "SmolVLM2-256M-Video-Instruct") {
+
+            if modelManager.isModelPairDownloaded(modelName: modelName) {
                 HStack {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundColor(.green)
                     Text("Downloaded")
                         .font(.caption)
                         .foregroundColor(.green)
-                    
+
                     Spacer()
-                    
-                    if modelManager.isModelLoaded {
-                        Text("Loaded")
-                            .font(.caption)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                            .background(Color.green)
-                            .foregroundColor(.white)
-                            .cornerRadius(4)
+
+                    if isThisModelLoaded {
+                        HStack(spacing: 8) {
+                            Text("Loaded")
+                                .font(.caption)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Color.green)
+                                .foregroundColor(.white)
+                                .cornerRadius(4)
+
+                            Button("Unload") {
+                                modelManager.unloadModel()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
                     } else {
-                        Button("Load Model") {
+                        Button(isThisModelLoaded ? "Unload" : "Load Model") {
                             Task {
                                 do {
+                                    if modelManager.isModelLoaded {
+                                        modelManager.unloadModel()
+                                    }
                                     try await modelManager.loadDownloadedModels()
                                 } catch {
                                     print("Failed to load model: \(error)")
@@ -898,11 +914,11 @@ struct DefaultModelRowView: View {
                     .disabled(modelManager.isDownloading)
                 }
             }
-            
-            if modelManager.isDownloading {
+
+            if modelManager.isDownloading && modelManager.downloadingModelId == modelName {
                 ProgressView(value: Double(modelManager.downloadProgress?.progress ?? 0), total: 100)
                     .progressViewStyle(LinearProgressViewStyle())
-                
+
                 Text(modelManager.downloadProgress?.message ?? "Downloading...")
                     .font(.caption)
                     .foregroundColor(.gray)
@@ -916,7 +932,11 @@ struct ModelRowView: View {
     let model: DynamicVLMModel
     @StateObject private var modelManager = ModelManager.shared
     @State private var showDetails = false
-    
+
+    private var isThisModelLoaded: Bool {
+        modelManager.loadedModelId == model.id
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -945,20 +965,42 @@ struct ModelRowView: View {
                     Text("Downloaded")
                         .font(.caption)
                         .foregroundColor(.green)
-                    
+
                     Spacer()
-                    
-                    Button("Load Model") {
-                        Task {
-                            do {
-                                try await modelManager.loadDynamicVLMModel(model)
-                            } catch {
-                                print("Failed to load model: \(error)")
+
+                    if isThisModelLoaded {
+                        HStack(spacing: 8) {
+                            Text("Loaded")
+                                .font(.caption)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Color.green)
+                                .foregroundColor(.white)
+                                .cornerRadius(4)
+
+                            Button("Unload") {
+                                modelManager.unloadModel()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    } else {
+                        Button("Load Model") {
+                            Task {
+                                do {
+                                    // Unload current model first if loaded
+                                    if modelManager.isModelLoaded {
+                                        modelManager.unloadModel()
+                                    }
+                                    try await modelManager.loadDynamicVLMModel(model)
+                                } catch {
+                                    print("Failed to load model: \(error)")
+                                }
                             }
                         }
+                        .buttonStyle(.bordered)
+                        .disabled(modelManager.isDownloading)
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(modelManager.isModelLoaded)
                 }
             } else {
                 HStack {
@@ -983,11 +1025,11 @@ struct ModelRowView: View {
                     .disabled(modelManager.isDownloading)
                 }
             }
-            
-            if modelManager.isDownloading {
+
+            if modelManager.isDownloading && modelManager.downloadingModelId == model.id {
                 ProgressView(value: Double(modelManager.downloadProgress?.progress ?? 0), total: 100)
                     .progressViewStyle(LinearProgressViewStyle())
-                
+
                 Text(modelManager.downloadProgress?.message ?? "Downloading...")
                     .font(.caption)
                     .foregroundColor(.gray)

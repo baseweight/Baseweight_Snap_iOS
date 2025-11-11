@@ -34,7 +34,7 @@ struct MTMDModelPair {
     var visionId: String { vision.id }
 }
 
-struct DynamicVLMModel {
+struct DynamicVLMModel: Codable {
     let id: String
     let name: String
     let repositoryId: String
@@ -42,20 +42,20 @@ struct DynamicVLMModel {
     let files: [VLMFile]
     let totalSize: Int64
     let isDefault: Bool
-    
+
     var isUnified: Bool { architecture == .unified }
     var primaryFile: VLMFile? { files.first { $0.type == .primary } }
     var projectionFile: VLMFile? { files.first { $0.type == .projection } }
 }
 
-struct VLMFile {
+struct VLMFile: Codable {
     let filename: String
     let size: Int64
     let type: VLMFileType
     let downloadURL: String
 }
 
-enum VLMFileType {
+enum VLMFileType: Codable {
     case primary
     case projection
     case unified
@@ -68,7 +68,9 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
     
     @Published var isDownloading = false
     @Published var downloadProgress: DownloadProgress?
+    @Published var downloadingModelId: String? = nil  // Track which model is currently downloading
     @Published var isModelLoaded = false
+    @Published var loadedModelId: String? = nil  // Track which model is currently loaded
     @Published var dynamicModels: [DynamicVLMModel] = []
     @Published var isValidatingRepository = false
     
@@ -109,9 +111,9 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         // Get the documents directory
         let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         modelsDirectory = documentsPath.appendingPathComponent("models")
-        
+
         super.init()
-        
+
         // Create models directory if it doesn't exist
         do {
             try FileManager.default.createDirectory(at: modelsDirectory, withIntermediateDirectories: true, attributes: nil)
@@ -119,11 +121,36 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         } catch {
             print("Error creating models directory: \(error)")
         }
-        
+
         // Check if models are already loaded
         isModelLoaded = isModelPairDownloaded(modelName: defaultModelName)
-        
+
         manager = create_model_manager()
+
+        // Load existing dynamic models from disk
+        loadExistingDynamicModels()
+    }
+
+    private func loadExistingDynamicModels() {
+        // Load saved dynamic models from UserDefaults
+        guard let data = UserDefaults.standard.data(forKey: "dynamicModels"),
+              let models = try? JSONDecoder().decode([DynamicVLMModel].self, from: data) else {
+            print("No saved dynamic models found")
+            return
+        }
+
+        dynamicModels = models
+        print("Loaded \(models.count) dynamic models from storage")
+    }
+
+    private func saveDynamicModels() {
+        guard let data = try? JSONEncoder().encode(dynamicModels) else {
+            print("Failed to encode dynamic models")
+            return
+        }
+
+        UserDefaults.standard.set(data, forKey: "dynamicModels")
+        print("Saved \(dynamicModels.count) dynamic models to storage")
     }
     
     deinit {
@@ -183,13 +210,14 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         guard let mtmdModel = getMTMDModel(name: modelName) else {
             throw NSError(domain: "ModelManager", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid model name"])
         }
-        
+
         print("Downloading model pair: \(modelName)")
         print("Language model ID: \(mtmdModel.languageId)")
         print("Vision model ID: \(mtmdModel.visionId)")
-        
+
         await MainActor.run {
             isDownloading = true
+            downloadingModelId = modelName
             downloadProgress = DownloadProgress(
                 progress: 0,
                 bytesDownloaded: 0,
@@ -217,7 +245,7 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         if languageExists && visionExists {
             // Load the models
             try await loadModelPair(languagePath: languageFile.path, visionPath: visionFile.path)
-            
+
             await MainActor.run {
                 downloadProgress = DownloadProgress(
                     progress: 100,
@@ -227,17 +255,20 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
                     message: "Both models downloaded and loaded successfully"
                 )
                 isModelLoaded = true
+                loadedModelId = modelName
                 isDownloading = false
+                downloadingModelId = nil
             }
         } else {
             // Clean up if either file is missing
             if !languageExists { try? FileManager.default.removeItem(at: languageFile) }
             if !visionExists { try? FileManager.default.removeItem(at: visionFile) }
-            
+
             await MainActor.run {
                 isDownloading = false
+                downloadingModelId = nil
             }
-            
+
             throw NSError(domain: "ModelManager", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to verify downloaded files"])
         }
     }
@@ -291,6 +322,7 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
             try await loadModelPair(languagePath: languageFile.path, visionPath: visionFile.path)
             await MainActor.run {
                 isModelLoaded = true
+                loadedModelId = defaultModelName
             }
         }
     }
@@ -482,6 +514,7 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
                     message: "Download failed: \(error.localizedDescription)"
                 )
                 isDownloading = false
+                downloadingModelId = nil
                 isDownloadComplete = false
             }
         }
@@ -526,18 +559,33 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         guard let mtmdModel = getMTMDModel(name: modelName) else {
             throw NSError(domain: "ModelManager", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid model name"])
         }
-        
+
         let languagePath = getModelPath(mtmdModel.languageId).path
         let visionPath = getModelPath(mtmdModel.visionId).path
-        
+
         // Load the language model
         try await loadModelPair(languagePath: languagePath, visionPath: visionPath)
-        
+
         isModelLoaded = true
+        loadedModelId = modelName
     }
     
     func cleanup() {
         isModelLoaded = false
+    }
+
+    func unloadModel() {
+        guard let manager = manager else { return }
+
+        // Free the model resources in C
+        unload_models(manager)
+
+        // Update state
+        isModelLoaded = false
+        loadedModelId = nil
+        currentDynamicModel = nil
+
+        print("Model unloaded successfully")
     }
     
     func loadLanguageModel(path: String) -> Bool {
@@ -644,23 +692,24 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         await MainActor.run {
             isValidatingRepository = true
         }
-        
+
         defer {
             Task { @MainActor in
                 isValidatingRepository = false
             }
         }
-        
+
         do {
             let repository = try await HuggingFaceAPI.shared.validateRepository(repositoryURL)
             let vlmModel = try createDynamicVLMModel(from: repository)
-            
+
             await MainActor.run {
                 if !dynamicModels.contains(where: { $0.id == vlmModel.id }) {
                     dynamicModels.append(vlmModel)
+                    saveDynamicModels()
                 }
             }
-            
+
             return vlmModel
         } catch {
             print("Failed to validate repository: \(error)")
@@ -722,9 +771,10 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
     
     func downloadDynamicVLMModel(_ model: DynamicVLMModel) async throws {
         currentDynamicModel = model
-        
+
         await MainActor.run {
             isDownloading = true
+            downloadingModelId = model.id
             downloadProgress = DownloadProgress(
                 progress: 0,
                 bytesDownloaded: 0,
@@ -748,13 +798,15 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
                     message: "Download completed"
                 )
                 isDownloading = false
+                downloadingModelId = nil
             }
-            
+
             try await loadDynamicVLMModel(model)
-            
+
         } catch {
             await MainActor.run {
                 isDownloading = false
+                downloadingModelId = nil
             }
             throw error
         }
@@ -830,6 +882,7 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         
         await MainActor.run {
             isModelLoaded = true
+            loadedModelId = model.id
         }
     }
     
