@@ -85,12 +85,12 @@ bool ModelManager::initializeSampler() {
 }
 
 bool ModelManager::processImage(const char* image_path) {
-    mtmd::bitmap bmp(mtmd_helper_bitmap_init_from_file(image_path));
+    mtmd::bitmap bmp(mtmd_helper_bitmap_init_from_file(ctx_vision.get(), image_path));
     if (!bmp.ptr) {
         LOGe("Failed to load image from %s", image_path);
         return false;
     }
-    
+
     bitmaps.entries.push_back(std::move(bmp));
     return true;
 }

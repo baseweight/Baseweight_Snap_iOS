@@ -6,6 +6,7 @@
 #include <os/log.h>
 #include "llama.h"
 #include "mtmd.h"
+#include "mtmd-helper.h"
 #include "chat.h"
 #include "common.h"
 #include "sampling.h"
