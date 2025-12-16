@@ -16,13 +16,10 @@ void ModelManager::cleanup() {
         lctx = nullptr;
     }
     if (model) {
-        llama_free_model(model);
+        llama_model_free(model);
         model = nullptr;
     }
-    if (ctx_vision) {
-        mtmd_free(ctx_vision);
-        ctx_vision = nullptr;
-    }
+    ctx_vision.reset();
     vocab = nullptr;
     n_past = 0;
     bitmaps.entries.clear();
@@ -48,9 +45,9 @@ bool ModelManager::loadVisionModel(const char* mmproj_path) {
     mparams.print_timings = true;
     mparams.n_threads = 1;
     mparams.verbosity = GGML_LOG_LEVEL_INFO;
-    
-    ctx_vision = mtmd_init_from_file(mmproj_path, model, mparams);
-    if (!ctx_vision) {
+
+    ctx_vision.reset(mtmd_init_from_file(mmproj_path, model, mparams));
+    if (!ctx_vision.get()) {
         LOGe("Failed to load vision model from %s", mmproj_path);
         return false;
     }
@@ -61,8 +58,8 @@ bool ModelManager::initializeContext() {
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = 4096;  // Adjust based on your needs
     ctx_params.n_batch = n_batch;
-    
-    lctx = llama_new_context_with_model(model, ctx_params);
+
+    lctx = llama_init_from_model(model, ctx_params);
     if (!lctx) {
         LOGe("Failed to create language context");
         return false;
@@ -88,12 +85,12 @@ bool ModelManager::initializeSampler() {
 }
 
 bool ModelManager::processImage(const char* image_path) {
-    mtmd::bitmap bmp(mtmd_helper_bitmap_init_from_file(image_path));
+    mtmd::bitmap bmp(mtmd_helper_bitmap_init_from_file(ctx_vision.get(), image_path));
     if (!bmp.ptr) {
         LOGe("Failed to load image from %s", image_path);
         return false;
     }
-    
+
     bitmaps.entries.push_back(std::move(bmp));
     return true;
 }
@@ -190,15 +187,15 @@ bool ModelManager::evalMessage(const char* prompt, bool add_bos) {
     auto bitmaps_c_ptr = bitmaps.c_ptr();
     
     LOGi("Number of bitmaps: %zu", bitmaps_c_ptr.size());
-    
-    int32_t res = mtmd_tokenize(ctx_vision,
+
+    int32_t res = mtmd_tokenize(ctx_vision.get(),
                                chunks.ptr.get(),
                                &text,
                                bitmaps_c_ptr.data(),
                                bitmaps_c_ptr.size());
     if (res != 0) {
         LOGe("Unable to tokenize prompt, res = %d", res);
-        LOGe("Context vision: %p", ctx_vision);
+        LOGe("Context vision: %p", ctx_vision.get());
         LOGe("Chunks ptr: %p", chunks.ptr.get());
         LOGe("Text ptr: %p", &text);
         LOGe("Bitmaps data: %p", bitmaps_c_ptr.data());
@@ -209,7 +206,7 @@ bool ModelManager::evalMessage(const char* prompt, bool add_bos) {
     bitmaps.entries.clear();
 
     llama_pos new_n_past;
-    if (mtmd_helper_eval_chunks(ctx_vision,
+    if (mtmd_helper_eval_chunks(ctx_vision.get(),
                                lctx,
                                chunks.ptr.get(),
                                n_past,

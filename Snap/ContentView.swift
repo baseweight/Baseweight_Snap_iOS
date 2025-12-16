@@ -393,6 +393,7 @@ struct CameraView: View {
     @State private var showResponse = false
     @State private var responseText = ""
     @State private var showWelcomeDialog = true
+    @State private var showModelManager = false
     
     var body: some View {
         GeometryReader { geometry in
@@ -412,6 +413,18 @@ struct CameraView: View {
                         }
                     
                     VStack {
+                        HStack {
+                            Spacer()
+                            Button(action: { showModelManager = true }) {
+                                Image(systemName: "gearshape.fill")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.white)
+                                    .background(Color.black.opacity(0.3))
+                                    .clipShape(Circle())
+                                    .padding()
+                            }
+                        }
+                        
                         Spacer()
                         
                         HStack(spacing: 20) {
@@ -463,6 +476,9 @@ struct CameraView: View {
         }
         .sheet(isPresented: $showWelcomeDialog) {
             WelcomeDialogView(isPresented: $showWelcomeDialog)
+        }
+        .sheet(isPresented: $showModelManager) {
+            ModelManagerView(isPresented: $showModelManager)
         }
     }
 }
@@ -737,6 +753,516 @@ struct WelcomeDialogView: View {
                 isPresented = false
             })
         }
+    }
+}
+
+struct ModelManagerView: View {
+    @Binding var isPresented: Bool
+    @StateObject private var modelManager = ModelManager.shared
+    @State private var showAddModel = false
+    
+    var body: some View {
+        NavigationView {
+            List {
+                Section("Default Models") {
+                    DefaultModelRowView()
+                }
+                
+                if !modelManager.dynamicModels.isEmpty {
+                    Section("Custom Models") {
+                        ForEach(modelManager.dynamicModels, id: \.id) { model in
+                            ModelRowView(model: model)
+                        }
+                    }
+                } else {
+                    Section("Custom Models") {
+                        VStack(spacing: 12) {
+                            Image(systemName: "plus.circle")
+                                .font(.system(size: 24))
+                                .foregroundColor(.gray)
+                            
+                            Text("Add models from HuggingFace repositories")
+                                .font(.subheadline)
+                                .foregroundColor(.gray)
+                                .multilineTextAlignment(.center)
+                            
+                            Button("Add Model") {
+                                showAddModel = true
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        }
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            .navigationTitle("Model Manager")
+            .navigationBarItems(
+                leading: Button("Done") {
+                    isPresented = false
+                },
+                trailing: Button("Add") {
+                    showAddModel = true
+                }
+            )
+        }
+        .sheet(isPresented: $showAddModel) {
+            AddModelView(isPresented: $showAddModel)
+        }
+    }
+}
+
+struct DefaultModelRowView: View {
+    @StateObject private var modelManager = ModelManager.shared
+    private let modelName = "SmolVLM2-256M-Video-Instruct"
+
+    private var isThisModelLoaded: Bool {
+        modelManager.loadedModelId == modelName
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text("SmolVLM2-256M-Video-Instruct")
+                        .font(.headline)
+                    Text("ggml-org/SmolVLM2-256M-Video-Instruct-GGUF")
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing) {
+                    Text("Separated")
+                        .font(.caption)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Color.orange)
+                        .foregroundColor(.white)
+                        .cornerRadius(4)
+                    Text("279 MB")
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                }
+            }
+
+            if modelManager.isModelPairDownloaded(modelName: modelName) {
+                HStack {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(.green)
+                    Text("Downloaded")
+                        .font(.caption)
+                        .foregroundColor(.green)
+
+                    Spacer()
+
+                    if isThisModelLoaded {
+                        HStack(spacing: 8) {
+                            Text("Loaded")
+                                .font(.caption)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Color.green)
+                                .foregroundColor(.white)
+                                .cornerRadius(4)
+
+                            Button("Unload") {
+                                modelManager.unloadModel()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    } else {
+                        Button(isThisModelLoaded ? "Unload" : "Load Model") {
+                            Task {
+                                do {
+                                    if modelManager.isModelLoaded {
+                                        modelManager.unloadModel()
+                                    }
+                                    try await modelManager.loadDownloadedModels()
+                                } catch {
+                                    print("Failed to load model: \(error)")
+                                }
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(modelManager.isDownloading)
+                    }
+                }
+            } else {
+                HStack {
+                    Image(systemName: "icloud.and.arrow.down")
+                        .foregroundColor(.blue)
+                    Text("Not Downloaded")
+                        .font(.caption)
+                        .foregroundColor(.blue)
+                    
+                    Spacer()
+                    
+                    Button("Download") {
+                        Task {
+                            do {
+                                try await modelManager.downloadModelPair(modelName: "SmolVLM2-256M-Video-Instruct")
+                            } catch {
+                                print("Failed to download model: \(error)")
+                            }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(modelManager.isDownloading)
+                }
+            }
+
+            if modelManager.isDownloading && modelManager.downloadingModelId == modelName {
+                ProgressView(value: Double(modelManager.downloadProgress?.progress ?? 0), total: 100)
+                    .progressViewStyle(LinearProgressViewStyle())
+
+                Text(modelManager.downloadProgress?.message ?? "Downloading...")
+                    .font(.caption)
+                    .foregroundColor(.gray)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+struct ModelRowView: View {
+    let model: DynamicVLMModel
+    @StateObject private var modelManager = ModelManager.shared
+    @State private var showDetails = false
+
+    private var isThisModelLoaded: Bool {
+        modelManager.loadedModelId == model.id
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text(model.name)
+                        .font(.headline)
+                    Text(model.repositoryId)
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                }
+                
+                Spacer()
+                
+                VStack(alignment: .trailing) {
+                    architectureBadge
+                    Text(formatSize(model.totalSize))
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                }
+            }
+            
+            if modelManager.isDynamicModelDownloaded(model) {
+                HStack {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(.green)
+                    Text("Downloaded")
+                        .font(.caption)
+                        .foregroundColor(.green)
+
+                    Spacer()
+
+                    if isThisModelLoaded {
+                        HStack(spacing: 8) {
+                            Text("Loaded")
+                                .font(.caption)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Color.green)
+                                .foregroundColor(.white)
+                                .cornerRadius(4)
+
+                            Button("Unload") {
+                                modelManager.unloadModel()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    } else {
+                        Button("Load Model") {
+                            Task {
+                                do {
+                                    // Unload current model first if loaded
+                                    if modelManager.isModelLoaded {
+                                        modelManager.unloadModel()
+                                    }
+                                    try await modelManager.loadDynamicVLMModel(model)
+                                } catch {
+                                    print("Failed to load model: \(error)")
+                                }
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(modelManager.isDownloading)
+                    }
+                }
+            } else {
+                HStack {
+                    Image(systemName: "icloud.and.arrow.down")
+                        .foregroundColor(.blue)
+                    Text("Not Downloaded")
+                        .font(.caption)
+                        .foregroundColor(.blue)
+                    
+                    Spacer()
+                    
+                    Button("Download") {
+                        Task {
+                            do {
+                                try await modelManager.downloadDynamicVLMModel(model)
+                            } catch {
+                                print("Failed to download model: \(error)")
+                            }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(modelManager.isDownloading)
+                }
+            }
+
+            if modelManager.isDownloading && modelManager.downloadingModelId == model.id {
+                ProgressView(value: Double(modelManager.downloadProgress?.progress ?? 0), total: 100)
+                    .progressViewStyle(LinearProgressViewStyle())
+
+                Text(modelManager.downloadProgress?.message ?? "Downloading...")
+                    .font(.caption)
+                    .foregroundColor(.gray)
+            }
+        }
+        .padding(.vertical, 4)
+        .onTapGesture {
+            showDetails = true
+        }
+        .sheet(isPresented: $showDetails) {
+            ModelDetailView(model: model, isPresented: $showDetails)
+        }
+    }
+    
+    private var architectureBadge: some View {
+        Text(model.architecture == .unified ? "Unified" : "Separated")
+            .font(.caption)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(model.architecture == .unified ? Color.blue : Color.orange)
+            .foregroundColor(.white)
+            .cornerRadius(4)
+    }
+    
+    private func formatSize(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: bytes)
+    }
+}
+
+struct AddModelView: View {
+    @Binding var isPresented: Bool
+    @StateObject private var modelManager = ModelManager.shared
+    @State private var repositoryURL = ""
+    @State private var showError = false
+    @State private var errorMessage = ""
+    
+    var body: some View {
+        NavigationView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("HuggingFace Repository")
+                        .font(.headline)
+                    
+                    Text("Enter a HuggingFace repository URL or model ID")
+                        .font(.subheadline)
+                        .foregroundColor(.gray)
+                    
+                    TextField("e.g., microsoft/Phi-3.5-vision-instruct", text: $repositoryURL)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                }
+                
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Examples:")
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                    
+                    VStack(alignment: .leading, spacing: 4) {
+                        ExampleButton(text: "microsoft/Phi-3.5-vision-instruct", repositoryURL: $repositoryURL)
+                        ExampleButton(text: "Qwen/Qwen2-VL-2B-Instruct", repositoryURL: $repositoryURL)
+                        ExampleButton(text: "meta-llama/Llama-3.2-11B-Vision-Instruct", repositoryURL: $repositoryURL)
+                    }
+                }
+                
+                if modelManager.isValidatingRepository {
+                    HStack {
+                        ProgressView()
+                            .scaleEffect(0.8)
+                        Text("Validating repository...")
+                            .font(.subheadline)
+                            .foregroundColor(.gray)
+                    }
+                }
+                
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("Add Model")
+            .navigationBarItems(
+                leading: Button("Cancel") {
+                    isPresented = false
+                },
+                trailing: Button("Add") {
+                    addModel()
+                }
+                .disabled(repositoryURL.isEmpty || modelManager.isValidatingRepository)
+            )
+        }
+        .alert("Error", isPresented: $showError) {
+            Button("OK") { }
+        } message: {
+            Text(errorMessage)
+        }
+    }
+    
+    private func addModel() {
+        Task {
+            do {
+                _ = try await modelManager.validateAndAddRepository(repositoryURL)
+                await MainActor.run {
+                    isPresented = false
+                }
+            } catch {
+                await MainActor.run {
+                    errorMessage = error.localizedDescription
+                    showError = true
+                }
+            }
+        }
+    }
+}
+
+struct ExampleButton: View {
+    let text: String
+    @Binding var repositoryURL: String
+    
+    var body: some View {
+        Button(action: {
+            repositoryURL = text
+        }) {
+            Text(text)
+                .font(.caption)
+                .foregroundColor(.blue)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.blue.opacity(0.1))
+                .cornerRadius(4)
+        }
+    }
+}
+
+struct ModelDetailView: View {
+    let model: DynamicVLMModel
+    @Binding var isPresented: Bool
+    
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(model.name)
+                            .font(.title)
+                            .fontWeight(.bold)
+                        
+                        Text(model.repositoryId)
+                            .font(.subheadline)
+                            .foregroundColor(.gray)
+                    }
+                    
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Architecture")
+                            .font(.headline)
+                        Text(model.architecture == .unified ? "Unified Model" : "Separated (LLM + Vision Projection)")
+                            .padding()
+                            .background(Color(.systemGray6))
+                            .cornerRadius(8)
+                    }
+                    
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Files")
+                            .font(.headline)
+                        
+                        ForEach(model.files, id: \.filename) { file in
+                            HStack {
+                                Image(systemName: fileIcon(for: file.type))
+                                    .foregroundColor(fileColor(for: file.type))
+                                
+                                VStack(alignment: .leading) {
+                                    Text(file.filename)
+                                        .font(.subheadline)
+                                    Text(formatSize(file.size))
+                                        .font(.caption)
+                                        .foregroundColor(.gray)
+                                }
+                                
+                                Spacer()
+                                
+                                Text(fileTypeLabel(for: file.type))
+                                    .font(.caption)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2)
+                                    .background(fileColor(for: file.type).opacity(0.2))
+                                    .foregroundColor(fileColor(for: file.type))
+                                    .cornerRadius(4)
+                            }
+                            .padding()
+                            .background(Color(.systemGray6))
+                            .cornerRadius(8)
+                        }
+                    }
+                    
+                    Spacer()
+                }
+                .padding()
+            }
+            .navigationTitle("Model Details")
+            .navigationBarItems(trailing: Button("Done") {
+                isPresented = false
+            })
+        }
+    }
+    
+    private func fileIcon(for type: VLMFileType) -> String {
+        switch type {
+        case .unified: return "doc.circle.fill"
+        case .primary: return "brain.head.profile"
+        case .projection: return "eye.circle.fill"
+        }
+    }
+    
+    private func fileColor(for type: VLMFileType) -> Color {
+        switch type {
+        case .unified: return .blue
+        case .primary: return .green
+        case .projection: return .orange
+        }
+    }
+    
+    private func fileTypeLabel(for type: VLMFileType) -> String {
+        switch type {
+        case .unified: return "Unified"
+        case .primary: return "Language"
+        case .projection: return "Vision"
+        }
+    }
+    
+    private func formatSize(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: bytes)
     }
 }
 
